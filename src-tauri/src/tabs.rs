@@ -35,7 +35,6 @@ fn is_allowed_scheme(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https")
 }
 
-// Allows only http and https schemes.
 pub fn parse_web_url(raw: &str) -> Result<Url, BrowserError> {
     let url = Url::parse(raw).map_err(|e| BrowserError::InvalidUrl(e.to_string()))?;
     if !is_allowed_scheme(&url) {
@@ -44,7 +43,6 @@ pub fn parse_web_url(raw: &str) -> Result<Url, BrowserError> {
     Ok(url)
 }
 
-// Applies the same scheme guard to links and redirects as to address-bar URLs.
 fn allow_navigation(url: &Url) -> bool {
     is_allowed_scheme(url) || url.as_str() == "about:blank"
 }
@@ -54,6 +52,7 @@ pub fn build_tab_webview(tab_id: &str, url: Url) -> WebviewBuilder<Wry> {
     let title_tab_id = tab_id.to_owned();
 
     WebviewBuilder::new(tab_id, WebviewUrl::External(url))
+        .devtools(true)
         .on_navigation(allow_navigation)
         .on_download(handle_download)
         .on_page_load(move |webview, payload| {
@@ -96,7 +95,6 @@ pub fn show_only_tab(
     Ok(())
 }
 
-// Restores focus to the main webview when tab webviews are hidden so the React UI can receive keys.
 pub fn hide_all_tabs(app: &AppHandle, tab_ids: &[String]) -> Result<(), BrowserError> {
     for id in tab_ids {
         if let Some(webview) = app.get_webview(id) {
