@@ -208,7 +208,7 @@ export function TabBar() {
         data-tauri-drag-region
         onScroll={updateOverflow}
         onWheel={handleWheel}
-        className="relative flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="relative flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2 scrollbar-none [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((tab) => (
           <TabItem
