@@ -1,5 +1,6 @@
 import { ChangeEvent, FormEvent, KeyboardEvent, MouseEvent, useRef, useState } from "react";
 import { Search, Star } from "lucide-react";
+import { useInlineAutocomplete } from "../../hooks/useInlineAutocomplete";
 import { useSuggestions } from "../../hooks/useSuggestions";
 import { useTranslation } from "../../i18n/useTranslation";
 import { useSuggestionsOverlay } from "../../hooks/useSuggestionsOverlay";
@@ -33,7 +34,9 @@ export function OmniBox() {
   const [isTyping, setIsTyping] = useState(false);
   const [highlight, setHighlight] = useState(0);
 
-  const suggestions = useSuggestions(addressInput, isTyping);
+  const { completion, complete, clear } = useInlineAutocomplete(inputRef);
+  const query = completion && addressInput === completion.full ? completion.typed : addressInput;
+  const suggestions = useSuggestions(query, isTyping);
   // With only the typed row there is nothing to choose from.
   const isOpen = isTyping && suggestions.length > 1;
   const activeIndex = Math.max(0, Math.min(highlight, suggestions.length - 1));
@@ -62,18 +65,29 @@ export function OmniBox() {
   };
 
   const handleBlur = () => {
+    clear();
     setIsTyping(false);
     setAddressEditing(false);
   };
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-    setAddressInput(event.target.value);
+    const nativeEvent = event.nativeEvent as InputEvent;
+    const value = complete(event.target.value, {
+      inputType: nativeEvent.inputType ?? "",
+      isComposing: nativeEvent.isComposing ?? false,
+    });
+    setAddressInput(value);
     setIsTyping(true);
     setHighlight(0);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
+      if (completion && addressInput === completion.full) {
+        setAddressInput(completion.typed);
+        clear();
+        return;
+      }
       setIsTyping(false);
       return;
     }
@@ -88,8 +102,10 @@ export function OmniBox() {
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
+    const completed = completion && addressInput === completion.full ? completion.target : null;
     // Row 0 is the typed text; using the live input avoids a stale deferred value.
-    const picked = isOpen && activeIndex > 0 ? suggestions[activeIndex].target : addressInput;
+    const picked =
+      isOpen && activeIndex > 0 ? suggestions[activeIndex].target : completed ?? addressInput;
     goTo(picked);
   };
 
