@@ -7,6 +7,7 @@ import { useHistoryRecorder } from "./hooks/useHistoryRecorder";
 import { useMenuActions } from "./hooks/useMenuActions";
 import { useNativeWindowTheme } from "./hooks/useNativeWindowTheme";
 import { useBrowserStore } from "./store/useBrowserStore";
+import { verifyAndUpdate } from "./updater";
 import { isInternalUrl, NEW_TAB_URL } from "./utils/internalPages";
 
 export default function App() {
@@ -23,6 +24,10 @@ export default function App() {
   useEffect(() => {
     void initBrowser();
   }, [initBrowser]);
+
+  useEffect(() => {
+    void verifyAndUpdate();
+  }, []);
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-chrome text-fg select-none">

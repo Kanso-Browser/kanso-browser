@@ -2,10 +2,17 @@ import { check } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 
 export async function verifyAndUpdate() {
+  if (import.meta.env.DEV) return;
+
   try {
     const update = await check();
 
-    if (!update) return;
+    if (!update) {
+      console.log('Kanso is up to date.');
+      return;
+    }
+
+    console.log(`Update available: ${update.currentVersion} -> ${update.version}`);
 
     await update.downloadAndInstall((event) => {
       switch (event.event) {
@@ -20,9 +27,9 @@ export async function verifyAndUpdate() {
           break;
       }
     });
-  
+
     await relaunch();
   } catch (error) {
-    console.warn('Update check skipped or failed:', error);
+    console.error('Update check failed:', error);
   }
 }
