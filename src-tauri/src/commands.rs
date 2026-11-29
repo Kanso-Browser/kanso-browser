@@ -116,3 +116,13 @@ pub async fn control_tab_webview(
     }
     Ok(())
 }
+
+/// Current address of a tab's webview, including changes made without a page
+/// load (single-page apps that update the URL with the History API).
+#[tauri::command]
+pub async fn get_tab_url(app: AppHandle, tab_id: String) -> Result<Option<String>, BrowserError> {
+    let Some(webview) = app.get_webview(&tab_id) else {
+        return Ok(None);
+    };
+    Ok(Some(webview.url()?.to_string()))
+}

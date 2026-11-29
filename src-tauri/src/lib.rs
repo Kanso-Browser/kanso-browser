@@ -46,6 +46,7 @@ pub fn run() {
             commands::hide_all_tab_webviews,
             commands::close_tab_webview,
             commands::control_tab_webview,
+            commands::get_tab_url,
             menu::show_browser_menu,
             downloads::open_download,
             downloads::reveal_download,

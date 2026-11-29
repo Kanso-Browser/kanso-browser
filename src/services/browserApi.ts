@@ -64,6 +64,8 @@ export const browserApi = {
   onOpenTabRequest: (handler: (url: string) => void): Promise<UnlistenFn> =>
     listen<string>("tab:open-request", (event) => handler(event.payload)),
 
+  getTabUrl: (tabId: string) => invoke<string | null>("get_tab_url", { tabId }),
+
   switchTab: (tabId: string) => invoke<void>("switch_tab_webview", { tabId }),
 
   hideAllTabs: () => invoke<void>("hide_all_tab_webviews"),

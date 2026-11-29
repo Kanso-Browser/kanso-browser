@@ -1,10 +1,9 @@
-import { RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { browserApi, SuggestionsOverlayState } from "../services/browserApi";
 import { SUGGESTION_LIST_GAP, suggestionListHeight } from "../utils/suggestionLayout";
 import { Suggestion } from "../utils/suggestions";
 
 interface UseSuggestionsOverlayOptions {
-  // Overlay aligns its left edge and width with this anchor element.
   anchorRef: RefObject<HTMLElement | null>;
   isOpen: boolean;
   suggestions: Suggestion[];
@@ -12,11 +11,11 @@ interface UseSuggestionsOverlayOptions {
   onPick: (target: string) => void;
 }
 
-function logError(action: string) {
+function logOverlayError(action: string) {
   return (err: unknown) => console.error(`[Kanso] suggestions overlay ${action} error:`, err);
 }
 
-// Syncs suggestion state, bounds, and pick events with the native overlay webview.
+// Separate native webview keeps suggestions above page content without shifting browser chrome layout.
 export function useSuggestionsOverlay({
   anchorRef,
   isOpen,
@@ -24,60 +23,69 @@ export function useSuggestionsOverlay({
   activeIndex,
   onPick,
 }: UseSuggestionsOverlayOptions) {
-  const latest = useRef<SuggestionsOverlayState>({ suggestions, activeIndex });
+  const latestState = useRef<SuggestionsOverlayState>({ suggestions, activeIndex });
   const onPickRef = useRef(onPick);
+  const latestIntentId = useRef(0);
+  const commandQueue = useRef<Promise<void>>(Promise.resolve());
 
   useLayoutEffect(() => {
-    latest.current = { suggestions, activeIndex };
+    latestState.current = { suggestions, activeIndex };
     onPickRef.current = onPick;
   });
 
-  // Pre-creates the overlay and binds pick/ready listeners once on mount.
+  const enqueue = useCallback((task: () => Promise<unknown>) => {
+    commandQueue.current = commandQueue.current.then(task).then(
+      () => undefined,
+      logOverlayError("command"),
+    );
+  }, []);
+
+  const hide = useCallback(() => {
+    latestIntentId.current += 1;
+    enqueue(() => browserApi.hideSuggestions());
+  }, [enqueue]);
+
   useEffect(() => {
-    browserApi.initSuggestionsOverlay().catch(logError("init"));
+    enqueue(() => browserApi.initSuggestionsOverlay());
 
     const subscriptions = Promise.all([
       browserApi.onSuggestionPick((target) => onPickRef.current(target)),
-      // Re-pushes latest state whenever the overlay mounts or reloads asynchronously.
       browserApi.onOverlayReady(() => {
-        void browserApi.emitSuggestions(latest.current);
+        void browserApi.emitSuggestions(latestState.current);
       }),
     ]);
 
     return () => {
-      void subscriptions.then((stops) => stops.forEach((stop) => stop()));
-      browserApi.hideSuggestions().catch(logError("hide"));
+      void subscriptions.then((unsubscribeAll) => unsubscribeAll.forEach((fn) => fn()));
+      hide();
     };
-  }, []);
+  }, [enqueue, hide]);
 
   useEffect(() => {
-    if (!isOpen) {
-      browserApi.hideSuggestions().catch(logError("hide"));
-    }
-  }, [isOpen]);
+    if (!isOpen) hide();
+  }, [isOpen, hide]);
 
-  // Avoids redundant IPC updates when rendered items and selection are unchanged.
-  const contentKey = `${activeIndex}|${suggestions.map((s) => s.id).join("|")}`;
+  const renderedStateKey = `${activeIndex}|${suggestions.map((s) => s.id).join("|")}`;
 
   useEffect(() => {
     const anchor = anchorRef.current;
     if (!isOpen || !anchor) return;
 
     const rect = anchor.getBoundingClientRect();
-    const { suggestions: rows, activeIndex: highlighted } = latest.current;
+    const { suggestions: rows, activeIndex: highlighted } = latestState.current;
+    const intentId = ++latestIntentId.current;
 
-    void (async () => {
-      try {
-        await browserApi.emitSuggestions({ suggestions: rows, activeIndex: highlighted });
-        await browserApi.showSuggestions({
-          x: rect.left,
-          y: rect.bottom + SUGGESTION_LIST_GAP,
-          width: rect.width,
-          height: suggestionListHeight(rows.length),
-        });
-      } catch (err) {
-        logError("show")(err);
-      }
-    })();
-  }, [isOpen, contentKey, anchorRef]);
+    enqueue(async () => {
+      if (intentId !== latestIntentId.current) return;
+      await browserApi.emitSuggestions({ suggestions: rows, activeIndex: highlighted });
+
+      if (intentId !== latestIntentId.current) return;
+      await browserApi.showSuggestions({
+        x: rect.left,
+        y: rect.bottom + SUGGESTION_LIST_GAP,
+        width: rect.width,
+        height: suggestionListHeight(rows.length),
+      });
+    });
+  }, [isOpen, renderedStateKey, anchorRef, enqueue]);
 }

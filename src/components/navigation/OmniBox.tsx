@@ -1,6 +1,7 @@
 import { ChangeEvent, FormEvent, KeyboardEvent, MouseEvent, useRef, useState } from "react";
 import { Search, Star } from "lucide-react";
 import { useInlineAutocomplete } from "../../hooks/useInlineAutocomplete";
+import { useLiveAddress } from "../../hooks/useLiveAddress";
 import { useSuggestions } from "../../hooks/useSuggestions";
 import { useTranslation } from "../../i18n/useTranslation";
 import { useSuggestionsOverlay } from "../../hooks/useSuggestionsOverlay";
@@ -33,6 +34,10 @@ export function OmniBox() {
   // True only after the user changed the text, not while the box shows the page's URL.
   const [isTyping, setIsTyping] = useState(false);
   const [highlight, setHighlight] = useState(0);
+  const [isFocused, setIsFocused] = useState(false);
+  const pageAddress = isInternalUrl(activeUrl) ? "" : activeUrl;
+
+  useLiveAddress(isFocused);
 
   const { completion, complete, clear } = useInlineAutocomplete(inputRef);
   const query = completion && addressInput === completion.full ? completion.typed : addressInput;
@@ -57,6 +62,7 @@ export function OmniBox() {
   });
 
   const handleFocus = () => {
+    setIsFocused(true);
     setAddressEditing(true);
     // Select on the next frame so pointer release does not override the full selection.
     window.requestAnimationFrame(() => {
@@ -66,7 +72,9 @@ export function OmniBox() {
 
   const handleBlur = () => {
     clear();
+    setIsFocused(false);
     setIsTyping(false);
+    setAddressInput(pageAddress);
     setAddressEditing(false);
   };
 
@@ -89,6 +97,7 @@ export function OmniBox() {
         return;
       }
       setIsTyping(false);
+      setAddressInput(pageAddress);
       return;
     }
     if (!isOpen) return;
