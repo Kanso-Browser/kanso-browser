@@ -4,6 +4,7 @@ mod error;
 mod layout;
 mod menu;
 mod overlay;
+mod popups;
 mod state;
 mod suggestions;
 mod tabs;
@@ -27,6 +28,10 @@ pub fn run() {
         .on_menu_event(menu::handle_menu_event)
         .on_window_event(|window, event| {
             if window.label() != MAIN_WINDOW_LABEL {
+                return;
+            }
+            if matches!(event, WindowEvent::Destroyed) {
+                window.app_handle().exit(0);
                 return;
             }
             if matches!(event, WindowEvent::Resized(_)) {

@@ -29,7 +29,10 @@ impl NavigationAction {
     }
 }
 
-// Must be async on Windows to avoid deadlocking the main thread event loop inside `add_child`.
+// NOTE: these commands MUST be `async`. On Windows, creating a WebView2 needs
+// the main thread's event loop; a synchronous command runs on that very thread
+// and deadlocks inside `add_child`, which leaves the tab loading forever.
+
 #[tauri::command]
 pub async fn open_tab_webview(
     app: AppHandle,
@@ -49,8 +52,10 @@ pub async fn open_tab_webview(
             existing.set_size(size)?;
         }
         None => {
-            window.add_child(build_tab_webview(&tab_id, url), position, size)?;
-            // Rebuild overlay after adding the tab so it stays on top without stealing page focus.
+            window.add_child(build_tab_webview(&app, &tab_id, url), position, size)?;
+            // Child webviews stack in creation order: rebuild the suggestions
+            // overlay so it stays above every tab. Done before the tab takes
+            // focus below, so creating it cannot steal focus from the page.
             rebuild(&app, &overlay)?;
         }
     }
@@ -75,6 +80,7 @@ pub async fn switch_tab_webview(
     show_only_tab(&app, &tab_ids, &tab_id)
 }
 
+/// Hides every native webview so the new tab page (React) is visible.
 #[tauri::command]
 pub async fn hide_all_tab_webviews(
     app: AppHandle,
@@ -84,7 +90,9 @@ pub async fn hide_all_tab_webviews(
     hide_all_tabs(&app, &tab_ids)
 }
 
-// Frontend picks the next active tab because only it tracks "new tab" pages without a webview.
+/// Closes the tab's webview (if it has one). Choosing which tab becomes
+/// visible next is the frontend's job, because only it knows which tabs are
+/// "new tab" pages without a native webview.
 #[tauri::command]
 pub async fn close_tab_webview(
     app: AppHandle,

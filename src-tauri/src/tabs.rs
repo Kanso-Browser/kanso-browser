@@ -5,6 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, Url, WebviewUrl, Window, Wry};
 use crate::downloads::handle_download;
 use crate::error::BrowserError;
 use crate::layout::content_bounds;
+use crate::popups::handle_new_window;
 use crate::state::BrowserState;
 
 pub const MAIN_WINDOW_LABEL: &str = "main";
@@ -35,6 +36,7 @@ fn is_allowed_scheme(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https")
 }
 
+/// Rejects anything that is not http(s).
 pub fn parse_web_url(raw: &str) -> Result<Url, BrowserError> {
     let url = Url::parse(raw).map_err(|e| BrowserError::InvalidUrl(e.to_string()))?;
     if !is_allowed_scheme(&url) {
@@ -43,18 +45,21 @@ pub fn parse_web_url(raw: &str) -> Result<Url, BrowserError> {
     Ok(url)
 }
 
-fn allow_navigation(url: &Url) -> bool {
+/// In-page navigations (links, redirects) obey the same scheme policy as
+/// navigations started from the address bar.
+pub(crate) fn allow_navigation(url: &Url) -> bool {
     is_allowed_scheme(url) || url.as_str() == "about:blank"
 }
 
-pub fn build_tab_webview(tab_id: &str, url: Url) -> WebviewBuilder<Wry> {
+pub fn build_tab_webview(app: &AppHandle, tab_id: &str, url: Url) -> WebviewBuilder<Wry> {
+    let app = app.clone();
     let load_tab_id = tab_id.to_owned();
     let title_tab_id = tab_id.to_owned();
 
     WebviewBuilder::new(tab_id, WebviewUrl::External(url))
-        .devtools(true)
         .on_navigation(allow_navigation)
         .on_download(handle_download)
+        .on_new_window(move |url, features| handle_new_window(&app, url, features))
         .on_page_load(move |webview, payload| {
             let event = TabLoadEvent {
                 tab_id: load_tab_id.clone(),
@@ -76,6 +81,7 @@ pub fn build_tab_webview(tab_id: &str, url: Url) -> WebviewBuilder<Wry> {
         })
 }
 
+/// Shows the active tab's webview and hides every other one.
 pub fn show_only_tab(
     app: &AppHandle,
     tab_ids: &[String],
@@ -95,6 +101,8 @@ pub fn show_only_tab(
     Ok(())
 }
 
+/// Hides every tab webview so the React UI underneath becomes visible,
+/// and gives keyboard focus back to it.
 pub fn hide_all_tabs(app: &AppHandle, tab_ids: &[String]) -> Result<(), BrowserError> {
     for id in tab_ids {
         if let Some(webview) = app.get_webview(id) {
@@ -107,6 +115,7 @@ pub fn hide_all_tabs(app: &AppHandle, tab_ids: &[String]) -> Result<(), BrowserE
     Ok(())
 }
 
+/// Re-applies the content bounds to the active webview (used on window resize).
 pub fn sync_active_webview_bounds(app: &AppHandle) -> Result<(), BrowserError> {
     let state = app.state::<BrowserState>();
     let Some(tab_id) = state.active_tab_id()? else {
